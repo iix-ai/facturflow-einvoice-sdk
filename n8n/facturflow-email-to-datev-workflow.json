@@ -1,0 +1,268 @@
+{
+  "name": "FacturFlow Email to DATEV EXTF",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "facturflow-invoice",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "1a0c7b2e-0001-4c11-9a01-000000000001",
+      "name": "Invoice Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-220, 300],
+      "webhookId": "facturflow-invoice",
+      "notes": "POST an XML or PDF/A-3 invoice as binary field 'data', or as {\"xml\": \"...\"}."
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "options": {}
+      },
+      "id": "1a0c7b2e-0002-4c11-9a01-000000000002",
+      "name": "Email Trigger (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [-220, 540],
+      "notes": "Optional alternative trigger: invoices arriving as email attachments. Disabled by default.",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize the trigger payload into a JSON body for POST /api/v1/validate.\nconst item = $input.first().json;\nconst binary = item.binary || {};\nconst key = binary.data ? 'data' : Object.keys(binary)[0];\nif (key && binary[key]) {\n  const file = await this.helpers.getBinaryDataBuffer(0, key);\n  const head = file.subarray(0, 5).toString('utf8').trimStart().toLowerCase();\n  if (head.startsWith('<?xml') || head.startsWith('<rsm') || head.startsWith('<inv')) {\n    return [{ json: { xml: file.toString('utf8') } }];\n  }\n  return [{ json: { pdf_base64: file.toString('base64') } }];\n}\nif (typeof item.xml === 'string') {\n  return [{ json: { xml: item.xml } }];\n}\nif (typeof item.pdf_base64 === 'string') {\n  return [{ json: { pdf_base64: item.pdf_base64 } }];\n}\nthrow new Error('Provide an XML/PDF binary field or a JSON {\"xml\": \"...\"} / {\"pdf_base64\": \"...\"} body.');"
+      },
+      "id": "1a0c7b2e-0003-4c11-9a01-000000000003",
+      "name": "Normalize Invoice Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://facturflow-zugferd-factur-x-api.p.rapidapi.com/api/v1/validate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "facturflow-zugferd-factur-x-api.p.rapidapi.com"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "1a0c7b2e-0004-4c11-9a01-000000000004",
+      "name": "Validate EN 16931",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 300],
+      "notes": "Header auth credential must send X-RapidAPI-Key. Prepaid RapidAPI plan avoids the free daily limit."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-true",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a0c7b2e-0005-4c11-9a01-000000000005",
+      "name": "IF valid === true",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://facturflow-zugferd-factur-x-api.p.rapidapi.com/api/v1/extract",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "facturflow-zugferd-factur-x-api.p.rapidapi.com"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Normalize Invoice Payload').item.json }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "1a0c7b2e-0006-4c11-9a01-000000000006",
+      "name": "Extract DATEV EXTF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// DATEV EXTF Buchungsstapel CSV (format 700, SKR03) -> binary file for download / storage.\nconst res = $input.first().json;\nconst csv = res.datev_csv || '';\nif (!csv.startsWith('EXTF;700')) {\n  throw new Error('No DATEV EXTF CSV returned; extraction produced no postings.');\n}\nconst inv = res.parsed_invoice || {};\nconst name = String(inv.invoice_number || 'invoice').replace(/[^A-Za-z0-9._-]+/g, '-');\nreturn [{\n  json: {\n    invoice_number: inv.invoice_number || null,\n    standard_detected: res.standard_detected || null,\n    datev_format: 'EXTF;700',\n    rows: csv.trim().split(/\\r?\\n/).length,\n    filename: `${name}_datev.csv`\n  },\n  binary: {\n    data: {\n      data: Buffer.from(csv, 'utf8').toString('base64'),\n      mimeType: 'text/csv',\n      fileName: `${name}_datev.csv`\n    }\n  }\n}];"
+      },
+      "id": "1a0c7b2e-0007-4c11-9a01-000000000007",
+      "name": "DATEV EXTF CSV Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "content": "=## Invoice rejected\nStandard: {{ $json.standard_detected }}\nErrors: {{ ($json.errors || []).length }}\n\n{{ ($json.errors || []).map(e => `- ${e.code} [${e.field}]: ${e.message}`).join('\\n') }}",
+        "options": {}
+      },
+      "id": "1a0c7b2e-0008-4c11-9a01-000000000008",
+      "name": "Validation Errors Report",
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [720, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "binary",
+        "options": {}
+      },
+      "id": "1a0c7b2e-0009-4c11-9a01-000000000009",
+      "name": "Respond DATEV CSV",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1200, 200],
+      "notes": "Returns the DATEV EXTF CSV file to the webhook caller."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Invoice Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Invoice Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Invoice Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Invoice Payload": {
+      "main": [
+        [
+          {
+            "node": "Validate EN 16931",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate EN 16931": {
+      "main": [
+        [
+          {
+            "node": "IF valid === true",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF valid === true": {
+      "main": [
+        [
+          {
+            "node": "Extract DATEV EXTF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validation Errors Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract DATEV EXTF": {
+      "main": [
+        [
+          {
+            "node": "DATEV EXTF CSV Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DATEV EXTF CSV Output": {
+      "main": [
+        [
+          {
+            "node": "Respond DATEV CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "facturflow-template"
+  },
+  "tags": [],
+  "active": false,
+  "versionId": "3c1f0a52-7d64-4f8e-9b21-6f0d5e8a1c34"
+}
