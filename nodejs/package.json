@@ -1,6 +1,6 @@
-{
+﻿{
   "name": "facturflow-einvoice",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Zero-dependency Node.js SDK for ZUGFeRD 2.3, Factur-X, XRechnung 3.0, EN 16931 validation, hybrid PDF/A-3 generation and DATEV EXTF extraction and enterprise batch extraction.",
   "type": "module",
   "main": "./index.mjs",
@@ -27,7 +27,9 @@
     "pdfa3",
     "peppol",
     "rapidapi",
-    "batch"
+    "batch",
+    "mcp",
+    "model-context-protocol"
   ],
   "license": "MIT",
   "author": "FacturFlow <sdk@ii-x.com>",

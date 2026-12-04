@@ -1,12 +1,13 @@
 <div align="center">
 
-# FacturFlow SDK v1.1.0
+# FacturFlow SDK v1.2.0
 
-**Zero-dependency Python &amp; Node.js SDK for European e-invoicing.**
-Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generate hybrid PDF/A-3, and extract DATEV EXTF CSV. **New in v1.1.0:** enterprise batch extraction — drop a ZIP of invoices in, get a merged DATEV EXTF CSV plus a merged Excel workbook back. No XSD bundles, no Java, no Gradle, no 400 MB libraries. Just `pip install` or `npm install` and an HTTPS call.
+**Zero-dependency Python, Node.js &amp; MCP Server for European e-invoicing.**
+Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generate hybrid PDF/A-3, and batch-extract ZIP archives into a merged German DATEV EXTF CSV + 5-sheet Excel workbook. **New in v1.2.0:** zero-dependency **MCP Server (`facturflow-mcp`)** for Claude Desktop, Cursor, Windsurf, and AI agents! No XSD bundles, no Java, no Gradle, no 400 MB libraries.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.1.0-blueviolet.svg)](#whats-new-in-110)
+[![Version](https://img.shields.io/badge/version-1.2.0-blueviolet.svg)](#whats-new-in-120)
+[![MCP Server](https://img.shields.io/badge/MCP-stdio%20JSON--RPC%202.0-10b981.svg)](#mcp-server-claude-desktop--cursor--ai-agents)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776AB.svg)](#python)
 [![Node.js](https://img.shields.io/badge/node-18%2B-339933.svg)](#nodejs)
 [![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)](#why-zero-dependencies)
@@ -28,6 +29,27 @@ from facturflow import FacturFlowClient
 ff = FacturFlowClient(rapidapi_key="YOUR_RAPIDAPI_KEY")
 print(ff.validate_xml(ff.get_sample("de")["cii_xml"])["valid"])   # True, 23/23 rules
 ```
+
+## What's new in 1.2.0
+
+- **Zero-dependency MCP Server (`facturflow-mcp`)**: Connect Claude Desktop, Cursor, Windsurf, or any MCP client directly to FacturFlow (`facturflow_validate_invoice`, `facturflow_extract_datev`, `facturflow_batch_extract`, `facturflow_generate_einvoice`, `facturflow_get_sample`) plus EU mandate & pricing MCP resources. See [`mcp/README.md`](mcp/README.md).
+
+## MCP Server (Claude Desktop / Cursor / AI Agents)
+
+```json
+{
+  "mcpServers": {
+    "facturflow": {
+      "command": "facturflow-mcp",
+      "env": {
+        "RAPIDAPI_KEY": "YOUR_RAPIDAPI_KEY"
+      }
+    }
+  }
+}
+```
+
+Ready-to-use configs ship in [`mcp/claude_desktop_config.json`](mcp/claude_desktop_config.json), [`mcp/cursor_mcp.json`](mcp/cursor_mcp.json), and [`mcp/server.json`](mcp/server.json).
 
 ## What's new in 1.1.0
 

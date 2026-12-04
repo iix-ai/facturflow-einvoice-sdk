@@ -1,0 +1,21 @@
+﻿{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "name": "io.github.iix-ai/facturflow-einvoice",
+  "description": "Validate, generate and batch-convert European EN 16931 e-invoices (ZUGFeRD 2.3 / Factur-X / XRechnung 3.0) into German DATEV EXTF CSV and a 5-sheet Excel workbook.",
+  "version": "1.2.0",
+  "repository": { "url": "https://github.com/iix-ai/facturflow-einvoice-sdk", "source": "github" },
+  "websiteUrl": "https://einvoice.ii-x.com",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "facturflow-einvoice",
+      "version": "1.2.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "RAPIDAPI_KEY", "description": "RapidAPI key (Basic $0 25 req/mo up to Mega $299 25,000 req/mo)", "isRequired": false, "isSecret": true },
+        { "name": "FACTURFLOW_API_KEY", "description": "Direct API key for https://einvoice.ii-x.com", "isRequired": false, "isSecret": true },
+        { "name": "FACTURFLOW_BASE_URL", "description": "Override API base URL", "isRequired": false, "isSecret": false }
+      ]
+    }
+  ]
+}

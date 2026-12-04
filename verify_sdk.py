@@ -118,7 +118,7 @@ def test_python_sdk(url: str, tmp: Path) -> None:
     import facturflow
     from facturflow import FacturFlowClient, FacturFlowError
 
-    check("python import exports", facturflow.__version__ == "1.1.0"
+    check("python import exports", facturflow.__version__ == "1.2.0"
           and FacturFlowClient is not None and issubclass(FacturFlowError, Exception),
           f"__version__={facturflow.__version__}")
 

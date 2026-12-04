@@ -1,4 +1,4 @@
-"""FacturFlow HTTP client. Standard library only (Python 3.9+).
+﻿"""FacturFlow HTTP client. Standard library only (Python 3.9+).
 
 Two transport modes:
 
@@ -145,7 +145,7 @@ class FacturFlowClient:
             default = base_url or os.environ.get("FACTURFLOW_BASE_URL") or DEFAULT_BASE_URL
         self.base_url = default.rstrip("/")
         self.timeout = float(timeout)
-        self.user_agent = user_agent or "facturflow-python/1.1.0"
+        self.user_agent = user_agent or "facturflow-python/1.2.0"
 
         handlers: List[Any] = []
         if proxy:

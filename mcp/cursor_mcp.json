@@ -1,0 +1,8 @@
+﻿{
+  "mcpServers": {
+    "facturflow": {
+      "command": "facturflow-mcp",
+      "args": ["--rapidapi-key", "YOUR_RAPIDAPI_KEY"]
+    }
+  }
+}

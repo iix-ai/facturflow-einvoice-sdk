@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FacturFlow e-invoice SDK for Node.js 18+.
  *
  * Zero dependencies: uses only built-in global fetch, FormData, Blob and node:fs/promises.
@@ -68,7 +68,7 @@ export class FacturFlowClient {
   }
 
   _headers(extra) {
-    const headers = { Accept: 'application/json', 'User-Agent': 'facturflow-node/1.1.0', ...extra };
+    const headers = { Accept: 'application/json', 'User-Agent': 'facturflow-node/1.2.0', ...extra };
     if (this.rapidapiKey) {
       headers['X-RapidAPI-Key'] = this.rapidapiKey;
       headers['X-RapidAPI-Host'] = this.rapidapiHost;
