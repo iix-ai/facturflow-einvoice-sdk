@@ -4,11 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "facturflow-einvoice"
-version = "1.0.0"
+version = "1.1.0"
 description = "Zero-dependency Python SDK for ZUGFeRD 2.3, Factur-X, XRechnung 3.0, EN 16931 validation, hybrid PDF/A-3 generation and DATEV EXTF extraction."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "FacturFlow", email = "sdk@ii-x.com" }]
 keywords = [
     "zugferd",
@@ -25,7 +26,6 @@ keywords = [
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",

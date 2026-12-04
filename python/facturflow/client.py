@@ -12,6 +12,8 @@ Endpoints used (all JSON unless noted):
     POST /api/v1/validate            -> {"valid": bool, "rules_checked": int, "errors": [...]}
     POST /api/v1/generate            -> binary artifact, or {"data_base64": "..."}
     POST /api/v1/extract             -> {"parsed_invoice": {...}, "datev_csv": "EXTF;700;..."}
+    POST /api/v1/batch/extract       -> {"batch_id": ..., "items": [...], "merged_datev_csv": ...}
+                                        (multipart field "files", or JSON zip_base64 / documents)
 """
 
 from __future__ import annotations
@@ -25,15 +27,24 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-__all__ = ["FacturFlowClient", "FacturFlowError", "DEFAULT_BASE_URL", "DEFAULT_RAPIDAPI_HOST"]
+__all__ = [
+    "FacturFlowClient",
+    "FacturFlowError",
+    "DEFAULT_BASE_URL",
+    "DEFAULT_RAPIDAPI_HOST",
+    "MAX_UPLOAD_BYTES",
+    "MAX_BATCH_UPLOAD_BYTES",
+]
 
 DEFAULT_BASE_URL = "https://einvoice.ii-x.com"
 DEFAULT_RAPIDAPI_HOST = "facturflow-zugferd-factur-x-api.p.rapidapi.com"
 DEFAULT_TIMEOUT = 60.0
 FORMATS = ("pdfa3", "cii_xml", "ubl_xml", "xlsx", "datev_csv", "csv")
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_BATCH_UPLOAD_BYTES = 20 * 1024 * 1024
+BATCH_EXTENSIONS = (".xml", ".pdf", ".zip")
 
 PathLike = Union[str, "os.PathLike[str]", Path]
 
@@ -67,6 +78,36 @@ def _multipart(field: str, filename: str, content: bytes) -> "tuple[bytes, str]"
     ).encode("utf-8")
     tail = f"\r\n--{boundary}--\r\n".encode("utf-8")
     return head + content + tail, f"multipart/form-data; boundary={boundary}"
+
+
+def _multipart_many(field: str, files: List[Tuple[str, bytes]]) -> "tuple[bytes, str]":
+    """Build a multipart/form-data body with several files under the same field name."""
+    if not files:
+        raise FacturFlowError(0, "No documents to send")
+    boundary = "----facturflow" + uuid.uuid4().hex
+    chunks: List[bytes] = []
+    for filename, content in files:
+        safe_name = str(filename or "document.bin").replace('"', "_").replace("\r", "_").replace("\n", "_")
+        chunks.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{field}"; filename="{safe_name}"\r\n'
+                "Content-Type: application/octet-stream\r\n\r\n"
+            ).encode("utf-8")
+        )
+        chunks.append(content)
+        chunks.append(b"\r\n")
+    chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
+
+
+def _batch_query(include_excel: bool, only_valid_in_exports: bool) -> str:
+    return "?" + urllib.parse.urlencode(
+        {
+            "include_excel": "true" if include_excel else "false",
+            "only_valid_in_exports": "true" if only_valid_in_exports else "false",
+        }
+    )
 
 
 def _is_xml_payload(data: bytes) -> bool:
@@ -104,7 +145,7 @@ class FacturFlowClient:
             default = base_url or os.environ.get("FACTURFLOW_BASE_URL") or DEFAULT_BASE_URL
         self.base_url = default.rstrip("/")
         self.timeout = float(timeout)
-        self.user_agent = user_agent or "facturflow-python/1.0.0"
+        self.user_agent = user_agent or "facturflow-python/1.1.0"
 
         handlers: List[Any] = []
         if proxy:
@@ -254,6 +295,105 @@ class FacturFlowClient:
         except OSError as exc:
             raise FacturFlowError(0, f"Cannot read {p}: {exc}") from None
         return self._send_document("/api/v1/extract", data, p.name)
+
+    # ---------------------------------------------------------------- batch
+    def batch_extract_files(
+        self,
+        paths: Sequence[PathLike],
+        *,
+        include_excel: bool = True,
+        only_valid_in_exports: bool = True,
+    ) -> Dict[str, Any]:
+        """Extract many invoices in one request (``.xml``, ``.pdf`` or ``.zip``).
+
+        Uploads every file as multipart field ``"files"`` to ``POST /api/v1/batch/extract``
+        with ``?include_excel=...&only_valid_in_exports=...``. The combined payload must stay
+        within ``MAX_BATCH_UPLOAD_BYTES`` (20 MB).
+
+        Returns the batch response: ``batch_id``, ``total_files``, ``valid_count``,
+        ``invalid_count``, ``exported_count``, ``skipped_files``, ``totals_by_currency``,
+        ``items``, ``merged_datev_csv``, ``merged_accounting_csv``, ``merged_excel_filename``
+        and ``merged_excel_base64``.
+        """
+        if isinstance(paths, (str, os.PathLike)):
+            paths = [paths]
+        files: List[Tuple[str, bytes]] = []
+        total = 0
+        for raw in paths or []:
+            p = Path(raw)
+            if p.suffix.lower() not in BATCH_EXTENSIONS:
+                raise FacturFlowError(0, f"Unsupported batch file {p.name!r}; use .xml, .pdf or .zip")
+            try:
+                data = p.read_bytes()
+            except OSError as exc:
+                raise FacturFlowError(0, f"Cannot read {p}: {exc}") from None
+            if not data:
+                raise FacturFlowError(0, f"Empty document: {p.name}")
+            total += len(data)
+            files.append((p.name, data))
+        if not files:
+            raise FacturFlowError(0, "Provide at least one .xml, .pdf or .zip file")
+        if total > MAX_BATCH_UPLOAD_BYTES:
+            raise FacturFlowError(
+                413,
+                f"Batch payload of {total} bytes exceeds the 20 MB limit ({MAX_BATCH_UPLOAD_BYTES} bytes)",
+            )
+        body, ctype = _multipart_many("files", files)
+        query = _batch_query(include_excel, only_valid_in_exports)
+        return self._request("POST", "/api/v1/batch/extract" + query, body, ctype)
+
+    def batch_extract_zip(
+        self,
+        zip_path: PathLike,
+        *,
+        include_excel: bool = True,
+        only_valid_in_exports: bool = True,
+    ) -> Dict[str, Any]:
+        """Extract every invoice inside a ZIP archive (one multipart upload)."""
+        p = Path(zip_path)
+        if p.suffix.lower() != ".zip":
+            raise FacturFlowError(0, f"{p.name!r} is not a .zip archive")
+        return self.batch_extract_files(
+            [p], include_excel=include_excel, only_valid_in_exports=only_valid_in_exports
+        )
+
+    def batch_extract_documents(
+        self,
+        documents: List[Dict[str, Any]],
+        *,
+        include_excel: bool = True,
+        only_valid_in_exports: bool = True,
+    ) -> Dict[str, Any]:
+        """Extract in-memory documents via JSON.
+
+        Each entry is ``{"filename": "a.xml", "xml": "..."}`` or
+        ``{"filename": "b.pdf", "pdf_base64": "..."}``. Also accepts a single
+        ``{"zip_base64": "..."}`` payload.
+        """
+        if isinstance(documents, dict):
+            documents = [documents]
+        if not isinstance(documents, list) or not documents:
+            raise FacturFlowError(0, "documents must be a non-empty list of objects")
+        cleaned: List[Dict[str, Any]] = []
+        for idx, doc in enumerate(documents):
+            if not isinstance(doc, dict):
+                raise FacturFlowError(0, f"documents[{idx}] must be an object")
+            if "zip_base64" in doc:
+                cleaned.append(doc)
+            elif isinstance(doc.get("xml"), str) and doc["xml"].strip():
+                cleaned.append(doc)
+            elif isinstance(doc.get("pdf_base64"), str) and doc["pdf_base64"].strip():
+                cleaned.append(doc)
+            else:
+                raise FacturFlowError(0, f"documents[{idx}] needs an 'xml' or 'pdf_base64' string")
+        if len(cleaned) == 1 and "zip_base64" in cleaned[0]:
+            payload = dict(cleaned[0])
+        else:
+            payload = {"documents": cleaned}
+        payload["include_excel"] = bool(include_excel)
+        payload["only_valid_in_exports"] = bool(only_valid_in_exports)
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        return self._request("POST", "/api/v1/batch/extract", body, "application/json")
 
     # -------------------------------------------------------------- helpers
     @staticmethod

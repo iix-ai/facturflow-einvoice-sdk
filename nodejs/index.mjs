@@ -16,7 +16,9 @@ export const DEFAULT_BASE_URL = 'https://einvoice.ii-x.com';
 export const DEFAULT_RAPIDAPI_HOST = 'facturflow-zugferd-factur-x-api.p.rapidapi.com';
 export const DEFAULT_TIMEOUT_MS = 60000;
 export const FORMATS = Object.freeze(['pdfa3', 'cii_xml', 'ubl_xml', 'xlsx', 'datev_csv', 'csv']);
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const MAX_BATCH_UPLOAD_BYTES = 20 * 1024 * 1024;
+const BATCH_EXTENSIONS = ['.xml', '.pdf', '.zip'];
 
 /** Error thrown for non-2xx responses, network failures or invalid input. */
 export class FacturFlowError extends Error {
@@ -66,7 +68,7 @@ export class FacturFlowClient {
   }
 
   _headers(extra) {
-    const headers = { Accept: 'application/json', 'User-Agent': 'facturflow-node/1.0.0', ...extra };
+    const headers = { Accept: 'application/json', 'User-Agent': 'facturflow-node/1.1.0', ...extra };
     if (this.rapidapiKey) {
       headers['X-RapidAPI-Key'] = this.rapidapiKey;
       headers['X-RapidAPI-Host'] = this.rapidapiHost;
@@ -192,6 +194,81 @@ export class FacturFlowClient {
 
   async extractFile(path) {
     return this._sendDocument('/api/v1/extract', await readFile(path), path);
+  }
+
+  /**
+   * Batch extract many invoices in one request (.xml, .pdf or .zip paths).
+   * Uploads every file as multipart field "files" to POST /api/v1/batch/extract.
+   * @param {string[]} paths
+   * @param {{includeExcel?: boolean, onlyValidInExports?: boolean}} [options]
+   * @returns {Promise<object>} Batch result with items, merged_datev_csv, merged_excel_base64, ...
+   */
+  async batchExtractFiles(paths, { includeExcel = true, onlyValidInExports = true } = {}) {
+    const list = Array.isArray(paths) ? paths : [paths];
+    if (list.length === 0) throw new FacturFlowError(0, 'Provide at least one .xml, .pdf or .zip file');
+    const picked = [];
+    let total = 0;
+    for (const raw of list) {
+      const p = String(raw);
+      const ext = p.slice(p.lastIndexOf('.')).toLowerCase();
+      if (!BATCH_EXTENSIONS.includes(ext)) {
+        throw new FacturFlowError(0, `Unsupported batch file "${basename(p)}"; use .xml, .pdf or .zip`);
+      }
+      const data = await readFile(p);
+      if (data.length === 0) throw new FacturFlowError(0, `Empty document: ${basename(p)}`);
+      total += data.length;
+      picked.push([basename(p), data]);
+    }
+    if (total > MAX_BATCH_UPLOAD_BYTES) {
+      throw new FacturFlowError(413, `Batch payload of ${total} bytes exceeds the 20 MB limit (${MAX_BATCH_UPLOAD_BYTES} bytes)`);
+    }
+    const form = new FormData();
+    for (const [name, data] of picked) {
+      form.append('files', new Blob([data], { type: 'application/octet-stream' }), name);
+    }
+    const query = `?include_excel=${includeExcel ? 'true' : 'false'}&only_valid_in_exports=${onlyValidInExports ? 'true' : 'false'}`;
+    return this._request('POST', `/api/v1/batch/extract${query}`, { body: form });
+  }
+
+  /**
+   * Batch extract every invoice inside one ZIP archive.
+   * @param {string} zipPath
+   * @param {{includeExcel?: boolean, onlyValidInExports?: boolean}} [opts]
+   */
+  batchExtractZip(zipPath, opts = {}) {
+    const p = String(zipPath);
+    if (p.slice(p.lastIndexOf('.')).toLowerCase() !== '.zip') {
+      throw new FacturFlowError(0, `"${basename(p)}" is not a .zip archive`);
+    }
+    return this.batchExtractFiles([p], opts);
+  }
+
+  /**
+   * Batch extract in-memory documents: [{ filename: 'a.xml', xml: '...' } | { filename: 'b.pdf', pdf_base64: '...' }]
+   * @param {object[]} documents
+   * @param {{includeExcel?: boolean, onlyValidInExports?: boolean}} [options]
+   */
+  async batchExtractDocuments(documents, { includeExcel = true, onlyValidInExports = true } = {}) {
+    const list = Array.isArray(documents) ? documents : (documents ? [documents] : []);
+    if (list.length === 0) throw new FacturFlowError(0, 'documents must be a non-empty array');
+    list.forEach((doc, idx) => {
+      if (!doc || typeof doc !== 'object') throw new FacturFlowError(0, `documents[${idx}] must be an object`);
+      const hasXml = typeof doc.xml === 'string' && doc.xml.trim().length > 0;
+      const hasPdf = typeof doc.pdf_base64 === 'string' && doc.pdf_base64.trim().length > 0;
+      const hasZip = typeof doc.zip_base64 === 'string' && doc.zip_base64.trim().length > 0;
+      if (!hasXml && !hasPdf && !hasZip) {
+        throw new FacturFlowError(0, `documents[${idx}] needs an "xml" or "pdf_base64" string`);
+      }
+    });
+    const body = (list.length === 1 && typeof list[0].zip_base64 === 'string')
+      ? { ...list[0] }
+      : { documents: list };
+    body.include_excel = Boolean(includeExcel);
+    body.only_valid_in_exports = Boolean(onlyValidInExports);
+    return this._request('POST', '/api/v1/batch/extract', {
+      body: JSON.stringify(body),
+      contentType: 'application/json',
+    });
   }
 }
 

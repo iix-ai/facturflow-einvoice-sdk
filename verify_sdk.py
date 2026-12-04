@@ -27,6 +27,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -35,6 +36,7 @@ REPO_ROOT = SDK_DIR.parent
 PY_SRC = SDK_DIR / "python"
 NODE_DIR = SDK_DIR / "nodejs"
 WORKFLOW = SDK_DIR / "n8n" / "facturflow-email-to-datev-workflow.json"
+BATCH_WORKFLOW = SDK_DIR / "n8n" / "facturflow-batch-zip-to-datev-workflow.json"
 
 CJK_RE = re.compile(
     "[\u2e80-\u2eff\u2f00-\u2fdf\u3000-\u303f\u3040-\u30ff\u3100-\u31bf"
@@ -116,7 +118,7 @@ def test_python_sdk(url: str, tmp: Path) -> None:
     import facturflow
     from facturflow import FacturFlowClient, FacturFlowError
 
-    check("python import exports", facturflow.__version__ == "1.0.0"
+    check("python import exports", facturflow.__version__ == "1.1.0"
           and FacturFlowClient is not None and issubclass(FacturFlowError, Exception),
           f"__version__={facturflow.__version__}")
 
@@ -153,6 +155,35 @@ def test_python_sdk(url: str, tmp: Path) -> None:
     datev = extracted.get("datev_csv") or ""
     check("extract_file() -> EXTF;700", datev.startswith("EXTF;700"),
           f"header={datev.splitlines()[0][:24]!r}" if datev else "no datev")
+
+    # v1.1 batch methods: files, zip, and inline documents
+    fr_xml = client.get_sample("fr").get("cii_xml") or ""
+    fr_path = tmp / "sample_fr.xml"
+    fr_path.write_text(fr_xml, encoding="utf-8")
+    b_files = client.batch_extract_files([pdf_path, fr_path])
+    check("batch_extract_files() -> 2/2 valid + EXTF;700 + xlsx",
+          b_files.get("valid_count") == 2 and b_files.get("exported_count") == 2
+          and (b_files.get("merged_datev_csv") or "").startswith("EXTF;700")
+          and bool(b_files.get("merged_excel_base64")),
+          f"exported={b_files.get('exported_count')} totals={b_files.get('totals_by_currency')}")
+
+    zip_path = tmp / "batch_invoices.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.write(pdf_path, "de_invoice.pdf")
+        zf.write(fr_path, "fr_invoice.xml")
+    b_zip = client.batch_extract_zip(zip_path)
+    check("batch_extract_zip() -> 2/2 valid + merged xlsx decodes",
+          b_zip.get("valid_count") == 2 and b_zip.get("exported_count") == 2
+          and client.decode_base64(b_zip.get("merged_excel_base64", "")).startswith(b"PK\x03\x04"),
+          f"filename={b_zip.get('merged_excel_filename')}")
+
+    b_docs = client.batch_extract_documents([
+        {"filename": "de.xml", "xml": xml},
+        {"filename": "fr.xml", "xml": fr_xml},
+    ])
+    check("batch_extract_documents() -> 2/2 valid",
+          b_docs.get("valid_count") == 2 and b_docs.get("exported_count") == 2,
+          f"batch_id={b_docs.get('batch_id')}")
 
     # The API never raises 5xx on hostile input: it returns valid=False with a security/parse error code.
     malformed = client.validate_xml("<Invoice>broken")
@@ -213,6 +244,24 @@ def test_cli(url: str, tmp: Path) -> None:
                        "--out", str(tmp / "cli_gen.xml")], env, PY_SRC)
     check("cli generate cii_xml", proc.returncode == 0, proc.stdout.strip()[-160:] or proc.stderr.strip()[-160:])
 
+    b_datev_out = tmp / "cli_batch_datev.csv"
+    b_xlsx_out = tmp / "cli_batch.xlsx"
+    b_acc_out = tmp / "cli_batch_acc.csv"
+    proc = run(base + ["batch-extract", str(tmp / "batch_invoices.zip"),
+                       "--datev", str(b_datev_out), "--excel", str(b_xlsx_out),
+                       "--accounting", str(b_acc_out)], env, PY_SRC)
+    check("cli batch-extract --datev --excel --accounting",
+          proc.returncode == 0
+          and b_datev_out.exists() and b_datev_out.read_text("utf-8").startswith("EXTF;700")
+          and b_xlsx_out.exists() and b_xlsx_out.read_bytes().startswith(b"PK\x03\x04")
+          and b_acc_out.exists() and "BATCH_TOTAL" in b_acc_out.read_text("utf-8"),
+          proc.stdout.strip().replace("\n", " | ")[:160] or proc.stderr.strip()[-160:])
+
+    proc_sum = run(base + ["batch-extract", str(tmp / "batch_invoices.zip")], env, PY_SRC)
+    check("cli batch-extract summary stdout",
+          proc_sum.returncode == 0 and "2/2 valid" in proc_sum.stdout and "EUR" in proc_sum.stdout,
+          proc_sum.stdout.strip().replace("\n", " | ")[:160] or proc_sum.stderr.strip()[-160:])
+
 
 NODE_SCRIPT = r"""
 import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
@@ -257,6 +306,24 @@ try {
   const extracted = await client.extractFile(pdfPath);
   const datev = extracted.datev_csv || '';
   check('node extractFile() -> EXTF;700', datev.startsWith('EXTF;700'), `header="${datev.slice(0, 16)}"`);
+
+  const frSample = await client.getSample('fr');
+  const frPath = join(out, 'sample_fr.xml');
+  await writeFile(frPath, frSample.cii_xml || '', 'utf8');
+  const bFiles = await client.batchExtractFiles([pdfPath, frPath]);
+  check('node batchExtractFiles() -> 2/2 valid + EXTF;700 + xlsx',
+    bFiles.valid_count === 2 && bFiles.exported_count === 2
+    && (bFiles.merged_datev_csv || '').startsWith('EXTF;700')
+    && Boolean(bFiles.merged_excel_base64),
+    `exported=${bFiles.exported_count}`);
+
+  const bDocs = await client.batchExtractDocuments([
+    { filename: 'de.xml', xml },
+    { filename: 'fr.xml', xml: frSample.cii_xml || '' },
+  ]);
+  check('node batchExtractDocuments() -> 2/2 valid',
+    bDocs.valid_count === 2 && bDocs.exported_count === 2,
+    `batch_id=${bDocs.batch_id}`);
 
   let errored = false;
   try { await client.validateXml(''); } catch (err) { errored = err instanceof FacturFlowError; }
@@ -312,10 +379,30 @@ def test_workflow() -> None:
         for t in branch if t.get("node") not in names]
     check("n8n graph fully connected", not dangling, f"dangling={dangling}")
 
+    # v1.1 batch ZIP -> DATEV + Excel workflow
+    try:
+        bdata = json.loads(BATCH_WORKFLOW.read_text(encoding="utf-8"))
+        bnodes = bdata.get("nodes") or []
+        bconns = bdata.get("connections") or {}
+        bnames = {n.get("name") for n in bnodes}
+        burls = [str(n.get("parameters", {}).get("url", "")) for n in bnodes]
+        bdangling = [src for src in bconns if src not in bnames] + [
+            t.get("node") for outs in bconns.values() for branch in outs.get("main", [])
+            for t in branch if t.get("node") not in bnames]
+        check("n8n batch workflow valid & calls /api/v1/batch/extract",
+              len(bnodes) >= 6 and bool(bconns) and not bdangling
+              and any("facturflow-zugferd-factur-x-api.p.rapidapi.com/api/v1/batch/extract" in u for u in burls),
+              f"{len(bnodes)} nodes, dangling={bdangling}")
+    except Exception as exc:  # noqa: BLE001
+        check("n8n batch workflow valid", False, str(exc))
+
 
 def test_no_cjk() -> None:
     print("[6] CJK scan", flush=True)
-    files = [p for p in SDK_DIR.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    files = [
+        p for p in SDK_DIR.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts and ".git" not in p.parts
+    ]
     bad: List[str] = []
     for path in files:
         text = path.read_text(encoding="utf-8", errors="replace")

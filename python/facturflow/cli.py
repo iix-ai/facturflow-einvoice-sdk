@@ -6,6 +6,7 @@ Examples::
     facturflow sample de --out invoice.xml
     facturflow validate invoice.xml
     facturflow extract invoice.pdf --datev out.csv
+    facturflow batch-extract invoices.zip --datev datev.csv --excel batch.xlsx
     facturflow generate invoice.json --format pdfa3 --out invoice.pdf
 
 Authentication: pass ``--api-key`` (direct) or ``--rapidapi-key`` (marketplace),
@@ -107,6 +108,70 @@ def cmd_extract(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_batch_extract(args: argparse.Namespace) -> int:
+    client = _client(args)
+    paths = [Path(p) for p in args.files]
+    result = client.batch_extract_files(
+        paths,
+        include_excel=not args.no_excel,
+        only_valid_in_exports=not args.include_invalid,
+    )
+    datev = result.get("merged_datev_csv") or ""
+    accounting = result.get("merged_accounting_csv") or ""
+    if args.datev:
+        out = Path(args.datev)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(datev, encoding="utf-8", newline="")
+        print(f"Wrote merged DATEV EXTF CSV: {out} ({len(datev)} chars)")
+    if args.accounting:
+        out = Path(args.accounting)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(accounting, encoding="utf-8", newline="")
+        print(f"Wrote merged accounting CSV: {out} ({len(accounting)} chars)")
+    excel_b64 = result.get("merged_excel_base64") or ""
+    if args.excel and excel_b64:
+        blob = FacturFlowClient.decode_base64(excel_b64)
+        out = Path(args.excel)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(blob)
+        print(f"Wrote merged Excel: {out} ({len(blob)} bytes)")
+    if args.json:
+        _print_json(result)
+    elif not (args.datev or args.accounting or args.excel):
+        total = int(result.get("total_files") or 0)
+        valid = int(result.get("valid_count") or 0)
+        invalid = int(result.get("invalid_count") or 0)
+        exported = int(result.get("exported_count") or 0)
+        totals = result.get("totals_by_currency") or {}
+        money_parts = []
+        for code, bucket in sorted(totals.items()):
+            if isinstance(bucket, dict):
+                gross = bucket.get("gross_total") or bucket.get("tax_inclusive_total") or "0.00"
+                net = bucket.get("net_total") or bucket.get("tax_basis_total") or "0.00"
+                money_parts.append(f"{code} gross={gross} (net={net})")
+            else:
+                money_parts.append(f"{code} {float(bucket or 0):.2f}")
+        money = ", ".join(money_parts)
+        skipped = result.get("skipped_files") or []
+        print(f"Batch {result.get('batch_id', '-')}: {valid}/{total} valid, {invalid} invalid, "
+              f"{exported} exported of limit {result.get('batch_limit', '-')}")
+        if money:
+            print(f"  Totals: {money}")
+        if skipped:
+            print(f"  Skipped: {len(skipped)} file(s)")
+        for item in result.get("items") or []:
+            if isinstance(item, dict) and item.get("valid") is False:
+                name = item.get("filename") or item.get("file") or "?"
+                errs = item.get("errors") or []
+                first = errs[0].get("message", "") if errs and isinstance(errs[0], dict) else ""
+                print(f"  INVALID {name}: {first[:120]}")
+        hint = result.get("upgrade_hint")
+        if hint and exported >= int(result.get("batch_limit") or 0):
+            msg = hint.get("message") if isinstance(hint, dict) else str(hint)
+            print(f"  Hint: {msg}")
+    return EXIT_OK
+
+
 def cmd_generate(args: argparse.Namespace) -> int:
     src = Path(args.invoice)
     try:
@@ -170,6 +235,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--accounting", default=None, help="Write generic accounting CSV to this path")
     p.add_argument("--json", action="store_true", help="Print the full JSON result")
     p.set_defaults(func=cmd_extract)
+
+    p = sub.add_parser("batch-extract", parents=[common],
+                       help="Batch extract many XML/PDF/ZIP files into merged DATEV CSV + Excel")
+    p.add_argument("files", nargs="+", help="One or more .xml, .pdf or .zip paths")
+    p.add_argument("--datev", default=None, help="Write merged DATEV EXTF CSV to this path")
+    p.add_argument("--excel", default=None, help="Write merged Excel .xlsx to this path")
+    p.add_argument("--accounting", default=None, help="Write merged accounting CSV to this path")
+    p.add_argument("--include-invalid", action="store_true",
+                   help="Also export invalid documents (only_valid_in_exports=False)")
+    p.add_argument("--no-excel", action="store_true", help="Skip merged Excel generation server-side")
+    p.add_argument("--json", action="store_true", help="Print the full JSON batch result")
+    p.set_defaults(func=cmd_batch_extract)
 
     p = sub.add_parser("generate", parents=[common], help="Generate a document from invoice JSON")
     p.add_argument("invoice", help="Path to invoice JSON (bare object or {\"invoice\": {...}})")
