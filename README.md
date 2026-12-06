@@ -13,7 +13,9 @@ Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generat
 [![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)](#why-zero-dependencies)
 [![EN 16931](https://img.shields.io/badge/EN%2016931-23%2F23%20rules-0b8.svg)](#what-you-get)
 
-[Live demo](https://einvoice.ii-x.com) · [Interactive Swagger docs](https://einvoice.ii-x.com/docs) · [RapidAPI marketplace](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api) · [Pricing](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Extension-Live-4285F4.svg)](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo)
+
+[Live Web Playground](https://einvoice.ii-x.com) · [Chrome Extension](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo) · [Direct Checkout (Card / Alipay)](https://einvoice.ii-x.com/#pricing) · [Interactive Swagger docs](https://einvoice.ii-x.com/docs) · [RapidAPI marketplace](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api)
 
 </div>
 
