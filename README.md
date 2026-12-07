@@ -14,6 +14,7 @@ Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generat
 [![EN 16931](https://img.shields.io/badge/EN%2016931-23%2F23%20rules-0b8.svg)](#what-you-get)
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Extension-Live-4285F4.svg)](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo)
+[![iix-ai/facturflow-einvoice-sdk MCP server](https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk/badges/score.svg)](https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk)
 
 [Live Web Playground](https://einvoice.ii-x.com) · [Chrome Extension](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo) · [Direct Checkout (Card / Alipay)](https://einvoice.ii-x.com/#pricing) · [Interactive Swagger docs](https://einvoice.ii-x.com/docs) · [RapidAPI marketplace](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api)
 
@@ -52,6 +53,17 @@ print(ff.validate_xml(ff.get_sample("de")["cii_xml"])["valid"])   # True, 23/23 
 ```
 
 Ready-to-use configs ship in [`mcp/claude_desktop_config.json`](mcp/claude_desktop_config.json), [`mcp/cursor_mcp.json`](mcp/cursor_mcp.json), and [`mcp/server.json`](mcp/server.json).
+
+### Inspect on Glama
+
+You can preview the FacturFlow MCP server before installing it on the [Glama MCP server listing](https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk):
+
+- Browse all 5 exposed e-invoicing tools and 2 EU mandate/pricing resources, and check the server quality score.
+- Test the server online directly in your browser using [MCP Inspector](https://glama.ai/mcp/inspector).
+
+<a href="https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk/badge" alt="FacturFlow E-Invoice MCP server" />
+</a>
 
 ## What's new in 1.1.0
 
