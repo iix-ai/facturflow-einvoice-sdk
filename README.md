@@ -16,7 +16,7 @@ Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generat
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Extension-Live-4285F4.svg)](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo)
 [![iix-ai/facturflow-einvoice-sdk MCP server](https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk/badges/score.svg)](https://glama.ai/mcp/servers/iix-ai/facturflow-einvoice-sdk)
 
-[Live Web Playground](https://einvoice.ii-x.com) · [Chrome Extension](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo) · [Direct Checkout (Card / Alipay)](https://einvoice.ii-x.com/#pricing) · [Interactive Swagger docs](https://einvoice.ii-x.com/docs) · [RapidAPI marketplace](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api)
+[Live Web Playground](https://einvoice.ii-x.com) · [Chrome Extension](https://chromewebstore.google.com/detail/facturflow-zugferd-xrechn/fpneldeceeibgmdimipfamldbcihanlo) · [Direct Checkout ($19 Pass / Card / Alipay)](https://einvoice.ii-x.com/#pricing) · [Partner Program (40% Recurring)](https://einvoice.ii-x.com/partners) · [Interactive Swagger docs](https://einvoice.ii-x.com/docs) · [RapidAPI marketplace](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api)
 
 </div>
 
