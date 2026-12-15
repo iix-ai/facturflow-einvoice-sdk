@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "facturflow-einvoice"
+version = "1.2.1"
+description = "Zero-dependency Python SDK and MCP server for ZUGFeRD 2.3, Factur-X, XRechnung 3.0, EN 16931 validation, hybrid PDF/A-3 generation, and German DATEV EXTF extraction."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+authors = [{ name = "FacturFlow", email = "sdk@ii-x.com" }]
+keywords = [
+    "zugferd",
+    "factur-x",
+    "xrechnung",
+    "en16931",
+    "e-invoice",
+    "datev",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://einvoice.ii-x.com"
+Documentation = "https://einvoice.ii-x.com/docs"
+Repository = "https://github.com/iix-ai/facturflow-einvoice-sdk"
+
+[project.scripts]
+facturflow = "facturflow.cli:main"
+facturflow-mcp = "facturflow.mcp_server:main"
+
+[tool.setuptools]
+package-dir = { "" = "python" }
+packages = ["facturflow"]
