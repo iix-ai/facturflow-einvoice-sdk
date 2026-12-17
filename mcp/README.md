@@ -1,5 +1,7 @@
 # FacturFlow MCP Server (Model Context Protocol)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-iix-ai-facturflow-einvoice-sdk-ecb12039/badge.svg)](https://www.tensorblock.co/mcp/servers/github-iix-ai-facturflow-einvoice-sdk-ecb12039)
+
 Zero-dependency stdio MCP server exposing **FacturFlow EN 16931** European B2B e-invoicing tools directly to **Claude Desktop, Cursor, Windsurf, Antigravity**, and any MCP-compatible AI agent.
 
 - **Standards**: ZUGFeRD 2.3 (DE), Factur-X (FR), XRechnung 3.0 (UBL 2.1), UN/CEFACT CII, hybrid PDF/A-3, German DATEV EXTF Buchungsstapel CSV (SKR03), 5-sheet Excel (`.xlsx`).
