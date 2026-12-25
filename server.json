@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.iix-ai/facturflow",
+  "title": "FacturFlow \u2014 EU EN 16931 E-Invoice & DATEV Validator",
+  "description": "Validate German ZUGFeRD 2.3 / XRechnung 3.0 & French Factur-X invoices and extract DATEV EXTF.",
+  "repository": {
+    "url": "https://github.com/iix-ai/facturflow-einvoice-sdk",
+    "source": "github"
+  },
+  "version": "1.2.2",
+  "websiteUrl": "https://einvoice.ii-x.com",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://einvoice.ii-x.com/mcp"
+    }
+  ]
+}
