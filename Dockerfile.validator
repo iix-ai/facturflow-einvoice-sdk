@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY python/ /app/python/
+
+RUN pip install --no-cache-dir /app/python \
+    && useradd --create-home --shell /usr/sbin/nologin validator
+
+USER validator
+
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 8090
+
+ENTRYPOINT ["facturflow", "serve", "--host", "0.0.0.0", "--port", "8090"]

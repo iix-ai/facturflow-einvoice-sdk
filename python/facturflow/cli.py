@@ -82,8 +82,24 @@ def cmd_sample(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
+    if getattr(args, "local", False):
+        src = Path(args.file)
+        try:
+            raw = src.read_bytes()
+        except OSError as exc:
+            raise FacturFlowError(0, f"Cannot read {src}: {exc}") from None
+        from .validator import validate_document
+
+        result = validate_document(raw, filename=src.name)
+        return _report_validation(result, args.json)
     result = _client(args).validate_file(args.file)
     return _report_validation(result, args.json)
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .local_server import serve
+
+    return serve(host=args.host, port=args.port)
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
@@ -226,8 +242,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("validate", parents=[common], help="Validate an XML or PDF/A-3 file")
     p.add_argument("file")
+    p.add_argument("--local", action="store_true",
+                   help="Run the MIT EN 16931 validator 100% locally offline (zero network calls)")
     p.add_argument("--json", action="store_true", help="Print the full JSON result")
     p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("serve", help="Run the self-hosted MIT EN 16931 validation HTTP server locally")
+    p.add_argument("--host", default="127.0.0.1", help="Bind host (default 127.0.0.1)")
+    p.add_argument("--port", type=int, default=8090, help="Bind port (default 8090)")
+    p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("extract", parents=[common], help="Extract JSON / DATEV from an invoice")
     p.add_argument("file")

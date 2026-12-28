@@ -225,7 +225,7 @@ def main() -> int:
         result = init.get("result") or {}
         info = result.get("serverInfo") or {}
         caps = result.get("capabilities") or {}
-        check("initialize serverInfo.version", info.get("version") == "1.2.0", str(info))
+        check("initialize serverInfo.version", info.get("version") == "1.3.0", str(info))
         check("initialize serverInfo.name", info.get("name") == "facturflow-einvoice", str(info.get("name")))
         check("initialize protocolVersion", result.get("protocolVersion") == "2024-11-05",
               str(result.get("protocolVersion")))

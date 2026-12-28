@@ -46,7 +46,7 @@ from .client import (
 __all__ = ["main", "serve", "handle_message", "SERVER_NAME", "SERVER_VERSION", "PROTOCOL_VERSION"]
 
 SERVER_NAME = "facturflow-einvoice"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.3.0"
 PROTOCOL_VERSION = "2024-11-05"
 SUPPORTED_PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26")
 MAX_INLINE_BASE64_CHARS = 2000

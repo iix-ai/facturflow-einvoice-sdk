@@ -118,8 +118,9 @@ def test_python_sdk(url: str, tmp: Path) -> None:
     import facturflow
     from facturflow import FacturFlowClient, FacturFlowError
 
-    check("python import exports", facturflow.__version__ == "1.2.0"
-          and FacturFlowClient is not None and issubclass(FacturFlowError, Exception),
+    check("python import exports", facturflow.__version__ == "1.3.0"
+          and FacturFlowClient is not None and issubclass(FacturFlowError, Exception)
+          and callable(facturflow.validate_document),
           f"__version__={facturflow.__version__}")
 
     client = FacturFlowClient(base_url=url, timeout=60)
@@ -224,6 +225,42 @@ def test_cli(url: str, tmp: Path) -> None:
 
     proc = run(base + ["validate", str(sample_out)], env, PY_SRC)
     check("cli validate", proc.returncode == 0 and "VALID" in proc.stdout, proc.stdout.strip().splitlines()[0] if proc.stdout.strip() else proc.stderr[-160:])
+
+    # Offline MIT validator CLI (no server URL needed!)
+    offline_env = {"PYTHONPATH": str(PY_SRC), "FACTURFLOW_BASE_URL": "http://127.0.0.1:1"}
+    proc_loc = run(base + ["validate", str(sample_out), "--local", "--json"], offline_env, PY_SRC)
+    loc_data = json.loads(proc_loc.stdout) if proc_loc.returncode == 0 and proc_loc.stdout.strip().startswith("{") else {}
+    check("cli validate --local (100% offline MIT engine)",
+          proc_loc.returncode == 0 and loc_data.get("valid") is True and int(loc_data.get("rules_checked") or 0) > 0,
+          f"valid={loc_data.get('valid')} rules={loc_data.get('rules_passed')}/{loc_data.get('rules_checked')}")
+
+    # Self-hosted MIT HTTP server (facturflow.local_server)
+    from facturflow import FacturFlowClient as _LocalClient
+    from facturflow.local_server import create_server
+
+    local_httpd = create_server("127.0.0.1", 0)
+    local_port = local_httpd.server_address[1]
+    local_thread = threading.Thread(target=local_httpd.serve_forever, daemon=True)
+    local_thread.start()
+    try:
+        local_url = f"http://127.0.0.1:{local_port}"
+        with urllib.request.urlopen(local_url + "/health", timeout=5) as resp:
+            hdata = json.loads(resp.read().decode("utf-8"))
+        check("self-hosted MIT server GET /health",
+              hdata.get("status") == "ok" and hdata.get("license") == "MIT" and hdata.get("network_calls") is False,
+              f"engine={hdata.get('engine')} ver={hdata.get('version')}")
+        local_client = _LocalClient(base_url=local_url, timeout=15)
+        lres_xml = local_client.validate_file(sample_out)
+        check("self-hosted MIT server POST /api/v1/validate (XML)",
+              lres_xml.get("valid") is True and int(lres_xml.get("rules_checked") or 0) > 0,
+              f"rules={lres_xml.get('rules_passed')}/{lres_xml.get('rules_checked')}")
+        lres_pdf = local_client.validate_file(tmp / "invoice.pdf")
+        check("self-hosted MIT server POST /api/v1/validate (hybrid PDF/A-3)",
+              lres_pdf.get("valid") is True, f"standard={lres_pdf.get('standard_detected')}")
+    finally:
+        local_httpd.shutdown()
+        local_httpd.server_close()
+        local_thread.join(timeout=5)
 
     datev_out = tmp / "cli_datev.csv"
     proc = run(base + ["extract", str(sample_out), "--datev", str(datev_out)], env, PY_SRC)
@@ -415,7 +452,8 @@ def test_no_cjk() -> None:
 def test_examples_importable() -> None:
     print("[7] Examples compile", flush=True)
     for rel in ("python/examples/validate_and_datev.py", "python/facturflow/client.py",
-                "python/facturflow/cli.py"):
+                "python/facturflow/cli.py", "python/facturflow/validator.py",
+                "python/facturflow/local_server.py"):
         proc = run([sys.executable, "-m", "py_compile", str(SDK_DIR / rel)], {}, REPO_ROOT)
         check(f"compile {rel}", proc.returncode == 0, proc.stderr.strip()[-200:])
     proc = run(["node", "--check", str(NODE_DIR / "example.mjs")], {}, NODE_DIR)

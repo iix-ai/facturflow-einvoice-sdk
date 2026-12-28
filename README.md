@@ -1,12 +1,12 @@
 <div align="center">
 
-# FacturFlow SDK v1.2.0
+# FacturFlow SDK & Open-Core Validator v1.3.0
 
-**Zero-dependency Python, Node.js &amp; MCP Server for European e-invoicing.**
-Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generate hybrid PDF/A-3, and batch-extract ZIP archives into a merged German DATEV EXTF CSV + 5-sheet Excel workbook. **New in v1.2.0:** zero-dependency **MCP Server (`facturflow-mcp`)** for Claude Desktop, Cursor, Windsurf, and AI agents! No XSD bundles, no Java, no Gradle, no 400 MB libraries.
+**MIT-licensed self-hosted EN 16931 validator + zero-dependency Python, Node.js &amp; MCP SDK for European e-invoicing.**
+Run the complete single-invoice **EN 16931 / ZUGFeRD 2.3 / Factur-X / XRechnung 3.0 / UBL 2.1 validation engine 100% locally offline** (`facturflow validate --local`, Python `validate_document()`, or self-hosted HTTP server `facturflow serve`) with zero external calls and zero runtime dependencies — or call the hosted FacturFlow Cloud API for hybrid PDF/A-3 generation and 50-file Batch ZIP &rarr; merged German DATEV EXTF CSV + 5-sheet Excel workbooks. No XSD bundles, no Java, no Gradle, no 400 MB libraries.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.2.0-blueviolet.svg)](#whats-new-in-120)
+[![Version](https://img.shields.io/badge/version-1.3.0-blueviolet.svg)](#whats-new-in-130)
 [![MCP Server](https://img.shields.io/badge/MCP-stdio%20JSON--RPC%202.0-10b981.svg)](#mcp-server-claude-desktop--cursor--ai-agents)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776AB.svg)](#python)
 [![Node.js](https://img.shields.io/badge/node-18%2B-339933.svg)](#nodejs)
@@ -31,6 +31,31 @@ from facturflow import FacturFlowClient
 
 ff = FacturFlowClient(rapidapi_key="YOUR_RAPIDAPI_KEY")
 print(ff.validate_xml(ff.get_sample("de")["cii_xml"])["valid"])   # True, 23/23 rules
+```
+
+## What's new in 1.3.0 (MIT Open-Core Self-Hosted Validator)
+
+- **MIT-licensed local EN 16931 validation engine (`facturflow.validator`)**: Zero-dependency Python stdlib checking engine for CII (ZUGFeRD 2.3 / Factur-X), UBL 2.1 (XRechnung 3.0), and hybrid PDF/A-3 embedded XML (24 deterministic EN 16931 &amp; XRechnung rules, IBAN Mod-97 verification, XXE guard, 5 MB cap, HTML invoice preview). Runs 100% offline with zero network calls.
+- **Offline CLI (`facturflow validate invoice.xml --local`)**: Validate XML or hybrid PDF/A-3 files locally with no API key and zero external data transfer.
+- **Self-hosted HTTP server (`facturflow serve --host 127.0.0.1 --port 8090` / `Dockerfile.validator`)**: Drop-in local `GET /health` + `POST /api/v1/validate` server for self-hosted DMS setups (such as Ablago DMS `type: adresse`) and air-gapped CI pipelines.
+
+```bash
+# 1) Offline CLI check (0 external calls)
+facturflow validate invoice.xml --local
+
+# 2) Self-hosted HTTP validation server (MIT, 0 external calls)
+facturflow serve --host 127.0.0.1 --port 8090
+
+# 3) Or Docker self-hosted validator
+docker build -f Dockerfile.validator -t facturflow-validator .
+docker run --rm -p 8090:8090 facturflow-validator
+```
+
+```python
+from facturflow import validate_document
+
+report = validate_document(open("invoice.xml", "rb").read(), filename="invoice.xml")
+print(report["valid"], report["rules_passed"], "/", report["rules_checked"])
 ```
 
 ## What's new in 1.2.0
@@ -270,18 +295,24 @@ facturflow generate invoice.json --format pdfa3 --out invoice.pdf
 facturflow batch-extract invoices.zip --datev merged_datev.csv --excel merged_batch.xlsx
 ```
 
-## Pricing (RapidAPI)
+## Pricing (Open-Core &amp; Hosted Cloud API)
 
-Batch extraction, merged DATEV EXTF CSV and merged Excel are designed for accounting teams running month-end close, so they live on the paid tiers.
+The **single-invoice EN 16931 validation engine** in this repository (`facturflow.validator`, `facturflow validate --local`, and `facturflow serve`) is **100% free forever under the MIT license** with unlimited local runs and zero external network calls.
 
-| Plan | Price | Monthly Quota | Overages / Limit | Get it |
+Hosted cloud convenience, hybrid PDF/A-3 generation, and 50-file **Batch ZIP &rarr; merged DATEV EXTF CSV + 5-sheet Excel** extraction are available on [einvoice.ii-x.com/#pricing](https://einvoice.ii-x.com/#pricing) (Direct via Creem Merchant of Record) and [RapidAPI](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing):
+
+| Tier | Price | Quota &amp; Batch Limit | Overage / Extra Charge | Availability |
 | --- | --- | --- | --- | --- |
-| **Basic** | **$0 / mo** | 25 requests | Hard limit (5 req/s) | [Free key](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-| **Pro** | **[$29 / mo](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing)** | 1,000 requests | $0.05 / extra req (20 req/s) | [Subscribe Pro](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-| **Ultra** | **[$99 / mo](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing)** | 5,000 requests | $0.03 / extra req (50 req/s) | [Subscribe Ultra](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-| **Mega** | **$299 / mo** | 25,000 requests | $0.02 / extra req (100 req/s) | [Subscribe](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
+| **Self-Hosted Core (MIT)** | **$0 forever** | Unlimited local single-invoice validation (`facturflow validate --local` / `facturflow serve`) | $0 (runs locally) | [This GitHub repo](https://github.com/iix-ai/facturflow-einvoice-sdk) |
+| **Free Web &amp; API Tier** | **$0 / mo** | Free web single-invoice validation; up to 20 anonymous generations/day; web batch preview up to 3 files/batch; RapidAPI Basic = 25 API calls/mo (5 req/s) | Hard limit ($0 overage) | [einvoice.ii-x.com](https://einvoice.ii-x.com) / [RapidAPI](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
+| **Batch Pass (One-Time)** | **$19 one-time** | 250 hosted API calls, up to 50 files/ZIP batch (no subscription) | Hard quota ($0 overage) | [Direct Checkout (Creem)](https://einvoice.ii-x.com/#pricing) |
+| **Pro** | **$29 / mo** | 1,000 hosted API calls/mo, up to 50 files/ZIP batch (20 req/s) | Direct Creem: hard quota ($0 overage) · RapidAPI optional overage: **$0.05 / extra req** | [Direct](https://einvoice.ii-x.com/#pricing) / [RapidAPI](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
+| **Ultra** | **$99 / mo** | 5,000 hosted API calls/mo, up to 50 files/ZIP batch (50 req/s) | Direct Creem: hard quota ($0 overage) · RapidAPI optional overage: **$0.03 / extra req** | [Direct](https://einvoice.ii-x.com/#pricing) / [RapidAPI](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
+| **Mega** | **$299 / mo** | 25,000 hosted API calls/mo, up to 50 files/ZIP batch (100 req/s) | Direct Creem: hard quota ($0 overage) · RapidAPI optional overage: **$0.02 / extra req** | [Direct](https://einvoice.ii-x.com/#pricing) / [RapidAPI](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
+| **Annual Firm Pass** | **$299 / yr** | 15,000 hosted API calls/yr with B2B VAT invoice | Hard quota ($0 overage) | `sdk@ii-x.com` |
+| **Commercial OEM Suite** | **$999 / yr** | Commercial license &amp; 48h integration for the **full commercial Batch ZIP &rarr; DATEV EXTF, 5-sheet Excel &amp; PDF/A-3 generator suite** + white-label redistribution rights (distinct from the free MIT validator) | Unlimited under commercial agreement | `sdk@ii-x.com` |
 
-Quotas per plan are listed on the [pricing page](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing). Free web preview allows up to 3 invoices per batch (exceeding it returns HTTP 429 with an upgrade hint); paid RapidAPI/API-key plans unlock up to 50 invoices per batch (exceeding 50 returns HTTP 422). Non-XML/PDF entries inside a ZIP are listed in `skipped_files`. Prepaid plans also remove the anonymous free daily generation limit.
+Free web preview allows up to 3 invoices per batch (exceeding it returns HTTP 429 with an upgrade hint); paid Direct/RapidAPI plans unlock up to 50 invoices per batch (exceeding 50 returns HTTP 422). Non-XML/PDF entries inside a ZIP are listed in `skipped_files`. Direct Creem plans enforce hard quotas so you are never billed surprise overages; optional per-request overages apply only on RapidAPI subscriptions (`$0.05` Pro / `$0.03` Ultra / `$0.02` Mega).
 
 ## Privacy: zero storage of your invoices
 
@@ -327,7 +358,7 @@ The harness boots the real FastAPI app on an ephemeral localhost port with a tem
 
 ## FAQ
 
-**Does it work offline?** The SDK talks to the hosted API. The validation engine is hosted, so there is nothing heavy to install locally.
+**Does it work offline?** Yes! As of v1.3.0, the complete single-invoice EN 16931 / ZUGFeRD 2.3 / Factur-X / XRechnung 3.0 validation engine ships inside this MIT repository (`validate_document()`, `facturflow validate invoice.xml --local`, and the self-hosted HTTP server `facturflow serve`). Cloud API calls are only needed for hosted hybrid PDF/A-3 generation and 50-file Batch ZIP &rarr; DATEV EXTF / Excel conversion.
 
 **ZUGFeRD 2.3 vs Factur-X?** Both are the same CII syntax; Factur-X is the French hybrid profile. Use `get_sample("de")` and `get_sample("fr")` to compare.
 

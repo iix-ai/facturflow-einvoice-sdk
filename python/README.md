@@ -1,12 +1,12 @@
 <div align="center">
 
-# FacturFlow SDK v1.2.0
+# FacturFlow SDK & Open-Core Validator v1.3.0
 
-**Zero-dependency Python, Node.js &amp; MCP Server for European e-invoicing.**
-Validate ZUGFeRD 2.3, Factur-X, XRechnung 3.0 and any EN 16931 document, generate hybrid PDF/A-3, and batch-extract ZIP archives into a merged German DATEV EXTF CSV + 5-sheet Excel workbook. **New in v1.2.0:** zero-dependency **MCP Server (`facturflow-mcp`)** for Claude Desktop, Cursor, Windsurf, and AI agents! No XSD bundles, no Java, no Gradle, no 400 MB libraries.
+**MIT-licensed self-hosted EN 16931 validator + zero-dependency Python, Node.js &amp; MCP SDK for European e-invoicing.**
+Run single-invoice **EN 16931 / ZUGFeRD 2.3 / Factur-X / XRechnung 3.0 / UBL 2.1 validation 100% locally offline** (`facturflow validate --local`, `validate_document()`, or self-hosted HTTP server `facturflow serve`) under the MIT license, or call the hosted API for PDF/A-3 generation and 50-file Batch ZIP &rarr; DATEV EXTF + Excel.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.2.0-blueviolet.svg)](#whats-new-in-120)
+[![Version](https://img.shields.io/badge/version-1.3.0-blueviolet.svg)](#whats-new-in-130)
 [![MCP Server](https://img.shields.io/badge/MCP-stdio%20JSON--RPC%202.0-10b981.svg)](#mcp-server-claude-desktop--cursor--ai-agents)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776AB.svg)](#python)
 [![Node.js](https://img.shields.io/badge/node-18%2B-339933.svg)](#nodejs)
@@ -29,6 +29,11 @@ from facturflow import FacturFlowClient
 ff = FacturFlowClient(rapidapi_key="YOUR_RAPIDAPI_KEY")
 print(ff.validate_xml(ff.get_sample("de")["cii_xml"])["valid"])   # True, 23/23 rules
 ```
+
+## What's new in 1.3.0 (MIT Open-Core Self-Hosted Validator)
+
+- **MIT-licensed local EN 16931 validation engine (`facturflow.validator`)**: Zero-dependency Python stdlib checking engine for CII (ZUGFeRD 2.3 / Factur-X), UBL 2.1 (XRechnung 3.0), and hybrid PDF/A-3 embedded XML.
+- **Offline CLI (`facturflow validate invoice.xml --local`)** &amp; **Self-hosted HTTP server (`facturflow serve --host 127.0.0.1 --port 8090`)**: Zero external network calls.
 
 ## What's new in 1.2.0
 
@@ -256,18 +261,20 @@ facturflow generate invoice.json --format pdfa3 --out invoice.pdf
 facturflow batch-extract invoices.zip --datev merged_datev.csv --excel merged_batch.xlsx
 ```
 
-## Pricing (RapidAPI)
+## Pricing (Open-Core &amp; Hosted Cloud API)
 
-Batch extraction, merged DATEV EXTF CSV and merged Excel are designed for accounting teams running month-end close, so they live on the paid tiers.
+The **single-invoice EN 16931 validation engine** (`facturflow.validator`, `facturflow validate --local`, `facturflow serve`) is **100% free forever under MIT**. Hosted cloud API tiers on [einvoice.ii-x.com/#pricing](https://einvoice.ii-x.com/#pricing) (Direct via Creem) and [RapidAPI](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing):
 
-| Plan | Price | Monthly Quota | Overages / Limit | Get it |
-| --- | --- | --- | --- | --- |
-| **Basic** | **$0 / mo** | 25 requests | Hard limit (5 req/s) | [Free key](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-| **Pro** | **[$29 / mo](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing)** | 1,000 requests | $0.05 / extra req (20 req/s) | [Subscribe Pro](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-| **Ultra** | **[$99 / mo](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing)** | 5,000 requests | $0.03 / extra req (50 req/s) | [Subscribe Ultra](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-| **Mega** | **$299 / mo** | 25,000 requests | $0.02 / extra req (100 req/s) | [Subscribe](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing) |
-
-Quotas per plan are listed on the [pricing page](https://rapidapi.com/alanluu/api/facturflow-zugferd-factur-x-api/pricing). Free web preview allows up to 3 invoices per batch (exceeding it returns HTTP 429 with an upgrade hint); paid RapidAPI/API-key plans unlock up to 50 invoices per batch (exceeding 50 returns HTTP 422). Non-XML/PDF entries inside a ZIP are listed in `skipped_files`. Prepaid plans also remove the anonymous free daily generation limit.
+| Tier | Price | Quota &amp; Batch Limit | Overage / Extra Charge |
+| --- | --- | --- | --- |
+| **Self-Hosted Core (MIT)** | **$0 forever** | Unlimited local single-invoice validation | $0 (runs locally) |
+| **Free Web &amp; API Tier** | **$0 / mo** | Free web validation; 20 gen/day; 3/batch preview; RapidAPI Basic = 25 calls/mo (5 req/s) | Hard limit ($0 overage) |
+| **Batch Pass (Direct)** | **$19 one-time** | 250 calls, 50 files/batch (no subscription) | Hard quota ($0 overage) |
+| **Pro** | **$29 / mo** | 1,000 calls/mo, 50 files/batch (20 req/s) | Direct: hard quota ($0) · RapidAPI: **$0.05 / extra req** |
+| **Ultra** | **$99 / mo** | 5,000 calls/mo, 50 files/batch (50 req/s) | Direct: hard quota ($0) · RapidAPI: **$0.03 / extra req** |
+| **Mega** | **$299 / mo** | 25,000 calls/mo, 50 files/batch (100 req/s) | Direct: hard quota ($0) · RapidAPI: **$0.02 / extra req** |
+| **Annual Firm Pass** | **$299 / yr** | 15,000 hosted calls/yr (VAT invoice via `sdk@ii-x.com`) | Hard quota ($0 overage) |
+| **Commercial OEM Suite** | **$999 / yr** | Commercial Batch ZIP &rarr; DATEV EXTF, Excel &amp; PDF/A-3 suite + 48h integration (`sdk@ii-x.com`) | Unlimited under commercial agreement |
 
 ## Privacy: zero storage of your invoices
 
@@ -313,7 +320,7 @@ The harness boots the real FastAPI app on an ephemeral localhost port with a tem
 
 ## FAQ
 
-**Does it work offline?** The SDK talks to the hosted API. The validation engine is hosted, so there is nothing heavy to install locally.
+**Does it work offline?** Yes! As of v1.3.0, the complete single-invoice EN 16931 validation engine ships inside this MIT package (`validate_document()`, `facturflow validate --local`, and `facturflow serve`). Cloud API calls are only needed for hosted PDF/A-3 generation and 50-file Batch ZIP &rarr; DATEV EXTF / Excel conversion.
 
 **ZUGFeRD 2.3 vs Factur-X?** Both are the same CII syntax; Factur-X is the French hybrid profile. Use `get_sample("de")` and `get_sample("fr")` to compare.
 
