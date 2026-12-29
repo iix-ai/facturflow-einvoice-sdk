@@ -118,7 +118,7 @@ def test_python_sdk(url: str, tmp: Path) -> None:
     import facturflow
     from facturflow import FacturFlowClient, FacturFlowError
 
-    check("python import exports", facturflow.__version__ == "1.3.0"
+    check("python import exports", facturflow.__version__ == "1.3.2"
           and FacturFlowClient is not None and issubclass(FacturFlowError, Exception)
           and callable(facturflow.validate_document),
           f"__version__={facturflow.__version__}")
@@ -257,6 +257,63 @@ def test_cli(url: str, tmp: Path) -> None:
         lres_pdf = local_client.validate_file(tmp / "invoice.pdf")
         check("self-hosted MIT server POST /api/v1/validate (hybrid PDF/A-3)",
               lres_pdf.get("valid") is True, f"standard={lres_pdf.get('standard_detected')}")
+
+        # Edge cases requested during German Ablago DMS review: credit note (381), prepaid (BT-113), discounts (BT-107/BT-136)
+        from facturflow import validate_document as _val_doc
+        credit_note_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+ xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+ xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+ <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter>
+  <ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter>
+ </rsm:ExchangedDocumentContext>
+ <rsm:ExchangedDocument><ram:ID>CN-2026-001</ram:ID><ram:TypeCode>381</ram:TypeCode>
+  <ram:IssueDateTime><udt:DateTimeString format="102">20261229</udt:DateTimeString></ram:IssueDateTime>
+ </rsm:ExchangedDocument>
+ <rsm:SupplyChainTradeTransaction>
+  <ram:IncludedSupplyChainTradeLineItem>
+   <ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument>
+   <ram:SpecifiedTradeProduct><ram:Name>Returned Consulting Block</ram:Name></ram:SpecifiedTradeProduct>
+   <ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice>
+     <ram:ChargeAmount>100.00</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement>
+   <ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="HUR">2</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+   <ram:SpecifiedLineTradeSettlement>
+    <ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode><ram:RateApplicablePercent>19</ram:RateApplicablePercent></ram:ApplicableTradeTax>
+    <ram:SpecifiedTradeAllowanceCharge><ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator><ram:ActualAmount>20.00</ram:ActualAmount></ram:SpecifiedTradeAllowanceCharge>
+    <ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>180.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>
+   </ram:SpecifiedLineTradeSettlement>
+  </ram:IncludedSupplyChainTradeLineItem>
+  <ram:ApplicableHeaderTradeAgreement>
+   <ram:SellerTradeParty><ram:Name>Seller GmbH</ram:Name>
+    <ram:PostalTradeAddress><ram:LineOne>Main St 1</ram:LineOne><ram:PostcodeCode>10115</ram:PostcodeCode><ram:CityName>Berlin</ram:CityName><ram:CountryID>DE</ram:CountryID></ram:PostalTradeAddress>
+    <ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">DE123456789</ram:ID></ram:SpecifiedTaxRegistration>
+   </ram:SellerTradeParty>
+   <ram:BuyerTradeParty><ram:Name>Buyer GmbH</ram:Name>
+    <ram:PostalTradeAddress><ram:LineOne>Ring 2</ram:LineOne><ram:PostcodeCode>80331</ram:PostcodeCode><ram:CityName>Munich</ram:CityName><ram:CountryID>DE</ram:CountryID></ram:PostalTradeAddress>
+   </ram:BuyerTradeParty>
+  </ram:ApplicableHeaderTradeAgreement>
+  <ram:ApplicableHeaderTradeSettlement>
+   <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+   <ram:PayeePartyCreditorFinancialAccount><ram:IBANID>DE89370400440532013000</ram:IBANID></ram:PayeePartyCreditorFinancialAccount>
+   <ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode>
+    <ram:RateApplicablePercent>19</ram:RateApplicablePercent><ram:BasisAmount>160.00</ram:BasisAmount>
+    <ram:CalculatedAmount>30.40</ram:CalculatedAmount></ram:ApplicableTradeTax>
+   <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    <ram:LineTotalAmount>180.00</ram:LineTotalAmount>
+    <ram:AllowanceTotalAmount>20.00</ram:AllowanceTotalAmount>
+    <ram:TaxBasisTotalAmount>160.00</ram:TaxBasisTotalAmount>
+    <ram:TaxTotalAmount currencyID="EUR">30.40</ram:TaxTotalAmount>
+    <ram:GrandTotalAmount>190.40</ram:GrandTotalAmount>
+    <ram:TotalPrepaidAmount>50.00</ram:TotalPrepaidAmount>
+    <ram:DuePayableAmount>140.40</ram:DuePayableAmount>
+   </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+  </ram:ApplicableHeaderTradeSettlement>
+ </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>"""
+        cn_res = _val_doc(credit_note_xml.encode("utf-8"), "credit_note_prepaid_discount.xml")
+        check("credit note (381) + line/doc discounts (BT-136/BT-107) + prepaid (BT-113) -> valid",
+              cn_res.get("valid") is True and (cn_res.get("parsed_invoice") or {}).get("totals", {}).get("due_payable") == 140.4,
+              f"valid={cn_res.get('valid')} errors={cn_res.get('errors')} due={(cn_res.get('parsed_invoice') or {}).get('totals', {}).get('due_payable')}")
     finally:
         local_httpd.shutdown()
         local_httpd.server_close()
@@ -436,9 +493,13 @@ def test_workflow() -> None:
 
 def test_no_cjk() -> None:
     print("[6] CJK scan", flush=True)
+    binary_exts = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf", ".wasm", ".zip", ".gz", ".vsix"}
     files = [
         p for p in SDK_DIR.rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts and ".git" not in p.parts
+        if p.is_file()
+        and "__pycache__" not in p.parts
+        and ".git" not in p.parts
+        and p.suffix.lower() not in binary_exts
     ]
     bad: List[str] = []
     for path in files:

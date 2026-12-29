@@ -539,6 +539,18 @@ def parse_cii(root) -> Dict[str, Any]:
                               "LineTotalAmount"))
             if total is None:
                 total = _dec(_val(settle, "LineTotalAmount"))
+            line_allow = ZERO
+            line_charge = ZERO
+            if settle is not None:
+                for ac in _find_all(settle, "SpecifiedTradeAllowanceCharge"):
+                    amt = _dec(_val(ac, "ActualAmount"))
+                    if amt is None:
+                        continue
+                    ind = _val(ac, "ChargeIndicator", "Indicator").lower()
+                    if ind == "true":
+                        line_charge += amt
+                    else:
+                        line_allow += amt
             lines.append({
                 "id": _clean(lid),
                 "name": name,
@@ -548,6 +560,7 @@ def parse_cii(root) -> Dict[str, Any]:
                 "tax_rate": _money(rate) if rate is not None else None,
                 "line_total": _money(total),
                 "_qty": qty, "_price": price, "_rate": rate, "_total": total,
+                "_allowance": line_allow, "_charge": line_charge,
             })
 
     tax_breakdown = []
@@ -577,19 +590,13 @@ def parse_cii(root) -> Dict[str, Any]:
     tax_basis = s("TaxBasisTotalAmount")
     tax_total = s("TaxTotalAmount")
     grand = s("GrandTotalAmount")
+    summ_prepaid = s("TotalPrepaidAmount")
+    if summ_prepaid is not None:
+        prepaid = summ_prepaid
+    rounding = s("RoundingAmount") or ZERO
     due_payable = s("DuePayableAmount")
     if due_payable is None:
         due_payable = s("TotalAmountWithoutVAT")
-    if is_credit and tax_basis is not None:
-        tax_basis = -abs(tax_basis)
-        if line_total is not None:
-            line_total = -abs(line_total)
-        if tax_total is not None:
-            tax_total = -abs(tax_total)
-        if grand is not None:
-            grand = -abs(grand)
-        if due_payable is not None:
-            due_payable = -abs(due_payable)
 
     inv.update({
         "invoice_number": _clean(num),
@@ -613,6 +620,7 @@ def parse_cii(root) -> Dict[str, Any]:
             "tax_total": _money(tax_total),
             "grand_total": _money(grand),
             "prepaid": _money(prepaid),
+            "rounding": _money(rounding),
             "due_payable": _money(due_payable),
             "_line_total": line_total,
             "_allowance": allowance,
@@ -621,6 +629,7 @@ def parse_cii(root) -> Dict[str, Any]:
             "_tax_total": tax_total,
             "_grand": grand,
             "_prepaid": prepaid,
+            "_rounding": rounding,
             "_due": due_payable,
         },
     })
@@ -712,6 +721,17 @@ def parse_ubl(root) -> Dict[str, Any]:
                 if rate is not None:
                     break
         total = _dec(_val(li, "LineExtensionAmount"))
+        line_allow = ZERO
+        line_charge = ZERO
+        for ac in [c for c in list(li) if _local(c.tag) == "AllowanceCharge"]:
+            amt = _dec(_val(ac, "Amount"))
+            if amt is None:
+                continue
+            ind = _val(ac, "ChargeIndicator").lower()
+            if ind == "true":
+                line_charge += amt
+            else:
+                line_allow += amt
         lines.append({
             "id": _clean(lid),
             "name": _clean(name),
@@ -721,6 +741,7 @@ def parse_ubl(root) -> Dict[str, Any]:
             "tax_rate": _money(rate),
             "line_total": _money(total),
             "_qty": qty, "_price": price, "_rate": rate, "_total": total,
+            "_allowance": line_allow, "_charge": line_charge,
         })
     inv["line_items"] = lines
 
@@ -748,6 +769,7 @@ def parse_ubl(root) -> Dict[str, Any]:
     tax_basis = _dec(_val(legal, "TaxExclusiveAmount")) if legal is not None else None
     grand = _dec(_val(legal, "TaxInclusiveAmount")) if legal is not None else None
     prepaid = (_dec(_val(legal, "PrepaidAmount")) if legal is not None else None) or ZERO
+    rounding = (_dec(_val(legal, "PayableRoundingAmount")) if legal is not None else None) or ZERO
     due_payable = _dec(_val(legal, "PayableAmount")) if legal is not None else None
     tax_total = None
     tt0 = first(root, "TaxTotal")
@@ -758,20 +780,6 @@ def parse_ubl(root) -> Dict[str, Any]:
         if vals:
             tax_total = sum(vals, ZERO)
 
-    if is_credit:
-        for k in ("line_total", "tax_basis", "tax_total", "grand", "due_payable"):
-            pass
-        if line_total is not None:
-            line_total = -abs(line_total)
-        if tax_basis is not None:
-            tax_basis = -abs(tax_basis)
-        if tax_total is not None:
-            tax_total = -abs(tax_total)
-        if grand is not None:
-            grand = -abs(grand)
-        if due_payable is not None:
-            due_payable = -abs(due_payable)
-
     inv["totals"] = {
         "line_total": _money(line_total),
         "allowance_total": _money(allowance),
@@ -780,6 +788,7 @@ def parse_ubl(root) -> Dict[str, Any]:
         "tax_total": _money(tax_total),
         "grand_total": _money(grand),
         "prepaid": _money(prepaid),
+        "rounding": _money(rounding),
         "due_payable": _money(due_payable),
         "_line_total": line_total,
         "_allowance": allowance,
@@ -788,6 +797,7 @@ def parse_ubl(root) -> Dict[str, Any]:
         "_tax_total": tax_total,
         "_grand": grand,
         "_prepaid": prepaid,
+        "_rounding": rounding,
         "_due": due_payable,
     }
     return inv
@@ -955,7 +965,8 @@ def _apply_rules(inv: Dict[str, Any], r: _Rules, spec_id: str,
         if q is None or p is None or t is None:
             bad_lines.append(str(li.get("id") or i))
             continue
-        if not _eq(_quant(q * p), _quant(t)):
+        expected_line = (q * p) - (li.get("_allowance") or ZERO) + (li.get("_charge") or ZERO)
+        if not _eq(_quant(expected_line), _quant(t)):
             bad_lines.append(str(li.get("id") or i))
     if lines:
         r.check("BR-LINE-MATH", not bad_lines,
@@ -1013,21 +1024,16 @@ def _apply_rules(inv: Dict[str, Any], r: _Rules, spec_id: str,
                 f"Grand total BT-112 {_fmt(totals.get('_grand'))} != base {_fmt(totals.get('_tax_basis'))} "
                 f"+ VAT {_fmt(totals.get('_tax_total'))} = {_fmt(expect_grand)}.")
 
-    # BR-CO-16: due payable = grand total - prepaid
+    # BR-CO-16: due payable = grand total - prepaid + rounding
     if totals.get("_grand") is not None:
         prepaid = totals.get("_prepaid") or ZERO
-        expect_due = totals["_grand"] - prepaid
+        rounding = totals.get("_rounding") or ZERO
+        expect_due = totals["_grand"] - prepaid + rounding
         r.check("BR-CO-16", _eq(expect_due, totals.get("_due")),
                 "BT-115 Amount due for payment",
                 f"Amount due BT-115 {_fmt(totals.get('_due'))} != grand total {_fmt(totals.get('_grand'))} "
-                f"- prepaid {_fmt(prepaid)} = {_fmt(expect_due)}.")
+                f"- prepaid {_fmt(prepaid)} + rounding {_fmt(rounding)} = {_fmt(expect_due)}.")
 
-    # Extra informational warnings
-    if inv.get("type_code") in ("381", "389", "384"):
-        g = totals.get("_grand")
-        if g is not None and g > ZERO:
-            r.warn("BR-04", "BT-3 Invoice type code",
-                   "Credit note type code used but the totals are positive; EN 16931 expects negative amounts.")
     inv["_is_credit"] = inv.get("type_code") in ("381", "389", "384")
     inv["_standard"] = standard
     inv["_profile"] = profile
